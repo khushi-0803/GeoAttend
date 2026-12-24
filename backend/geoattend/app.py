@@ -30,6 +30,7 @@ from .auth import (
 )
 from .config import Settings
 from .geo import evaluate_attendance
+from .pages import HOME_HTML, PRIVACY_HTML
 from .ratelimit import RateLimiter
 from .repository import (
     DuplicateAttendanceError,
@@ -165,6 +166,14 @@ def create_app(
         return resp
 
     # ---------------------------------------------------------------- routes
+    @app.get("/")
+    def home():
+        return HOME_HTML
+
+    @app.get("/privacy")
+    def privacy():
+        return PRIVACY_HTML
+
     @app.get("/api/health")
     def health():
         db_ok = repository.ping()

@@ -63,3 +63,10 @@ alter table public.attendance_records enable row level security;
 
 revoke all on public.employees          from anon, authenticated;
 revoke all on public.attendance_records from anon, authenticated;
+
+
+-- Newer Supabase projects do not grant table privileges to service_role
+-- automatically. Bypassing RLS is not enough; the backend needs these too.
+grant usage on schema public to service_role;
+grant select, insert, update, delete on public.employees          to service_role;
+grant select, insert, update, delete on public.attendance_records to service_role;

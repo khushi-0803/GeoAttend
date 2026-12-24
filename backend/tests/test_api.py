@@ -13,6 +13,14 @@ def mark(client, headers, meters=3.0, accuracy=5.0, **extra):
 
 
 # ------------------------------------------------------------------ auth
+def test_public_pages(client):
+    for path, text in (("/", "GeoAttend"), ("/privacy", "privacy policy")):
+        r = client.get(path)
+        assert r.status_code == 200
+        assert r.mimetype == "text/html"
+        assert text in r.get_data(as_text=True)
+
+
 def test_health(client):
     resp = client.get("/api/health")
     assert resp.status_code == 200 and resp.get_json()["database"] is True
