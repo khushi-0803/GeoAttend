@@ -2,7 +2,7 @@
  * One-shot native location capture for attendance, using expo-location
  * (Android FusedLocationProvider / iOS CoreLocation). No browser APIs.
  *
- * Called ONLY when the employee taps "Mark Attendance". It never starts a
+ * Called ONLY when the employee taps "Mark In" or "Mark Out". It never starts a
  * watcher and never requests background permission.
  */
 import * as Location from 'expo-location';
@@ -45,7 +45,7 @@ export const FAILURE_MESSAGES: Record<LocationFailureReason, string> = {
   services_disabled:
     'Location services are turned off on this device. Turn on Location so GeoAttend can confirm you are at the office.',
   permission_denied:
-    'GeoAttend needs location access to confirm you are within the office area. Your location is read only once, when you tap Mark Attendance, and is never tracked in the background.',
+    'GeoAttend needs location access to confirm you are within the office area. Your location is read only once, when you tap Mark In or Mark Out, and is never tracked in the background.',
   permission_blocked:
     'Location access is blocked for GeoAttend. Open Settings, tap Permissions › Location (Android) or Location (iOS), and choose "Allow only while using the app".',
   precise_location_off:

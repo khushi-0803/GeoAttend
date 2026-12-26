@@ -11,7 +11,8 @@ export function formatDateTime(iso: string): string {
 }
 
 export const STATUS_LABEL: Record<string, string> = {
-  present: 'Present',
+  present: 'Marked in',
+  checked_out: 'Marked out',
   outside_radius: 'Outside radius',
   low_accuracy: 'Low GPS accuracy',
   mock_location: 'Mock location',

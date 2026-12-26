@@ -1,9 +1,9 @@
 # GeoAttend
 
-A native mobile attendance app. Employees sign in with Google, tap **Mark Attendance**, and the phone's own location services (Android FusedLocationProvider / iOS CoreLocation, via `expo-location`) provide their coordinates. A Flask backend checks the distance to the office and stores every attempt in Supabase PostgreSQL.
+A native mobile attendance app. Employees sign in with Google, tap **Mark In** or **Mark Out**, and the phone's own location services (Android FusedLocationProvider / iOS CoreLocation, via `expo-location`) provide their coordinates. A Flask backend checks the distance to the office and stores every attempt in Supabase PostgreSQL.
 
 ```
-Open App → Google Login → Attendance Home → Tap Mark Attendance
+Open App → Google Login → Attendance Home → Tap Mark In / Mark Out
   → Native location permission → Device coordinates (lat, lng, ±accuracy)
   → Flask: verify session, haversine distance, radius + accuracy check
   → Supabase: save attempt (success or failure) → Result shown in app
@@ -37,7 +37,8 @@ geoattend/
   3. Distance greater than `ALLOWED_RADIUS_METERS` → `outside_radius` (fail)
   4. Otherwise → `present` (success)
 - **Failed attempts are stored** but never count as attendance.
-- **One success per employee per local day.** The day is computed in `OFFICE_TIMEZONE` on the server. A partial unique index in Postgres enforces this, so it holds even when two requests race.
+- **Mark Out** is enabled only while the status is *In office*. The location is stored but not checked, so leaving is never blocked by GPS. It is saved with status `checked_out`.
+- **One mark-in and one mark-out per employee per local day.** The day is computed in `OFFICE_TIMEZONE` on the server. A partial unique index in Postgres enforces this, so it holds even when two requests race.
 
 > ⚠️ **10 m radius + 10 m accuracy is strict.** Phones usually get ±3–8 m outdoors, but indoors ±10–30 m is common. The app takes up to 3 fixes and keeps the best one, and it explains what to do when the fix is too coarse. If employees routinely fail indoors, raise both values in the backend `.env`. You don't need to change any code.
 
@@ -76,7 +77,7 @@ export PATH=$PATH:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools
 ### Tables
 
 `attendance_records`: `id`, `employee_name`, `employee_email`, `timestamp`, `latitude`, `longitude`, `distance_meters`, `within_radius`, `attendance_status`, plus `attendance_date` (office-local day, used for duplicate prevention), `accuracy_meters`, `is_mocked`, `employee_id`, `created_at`.
-`attendance_status` is one of `present | outside_radius | low_accuracy | mock_location`.
+`attendance_status` is one of `present | checked_out | outside_radius | low_accuracy | mock_location`.
 
 `employees`: `id`, `google_sub` (Google's stable account ID), `email`, `name`, `created_at`, `last_login_at`.
 
@@ -182,8 +183,8 @@ pytest -q
 | GET | `/api/health` | – | `{status, database}` |
 | POST | `/api/auth/google` | – | `{id_token}` → `{session_token, expires_at, employee}` |
 | GET | `/api/me` | Bearer | `{employee}` |
-| POST | `/api/attendance` | Bearer | `{latitude, longitude, accuracy_meters, is_mocked}` → `201` success / `200` failed attempt / `409 already_marked` |
-| GET | `/api/attendance/today` | Bearer | `{date, marked, record}` |
+| POST | `/api/attendance` | Bearer | `{action, latitude, longitude, accuracy_meters, is_mocked}` (`action`: `in`, the default, or `out`) → `201` success / `200` failed attempt / `409 already_marked`, `not_checked_in`, `already_checked_out` |
+| GET | `/api/attendance/today` | Bearer | `{date, marked, record, current_status, check_out}` (`current_status`: `not_marked`, `in_office`, `out_of_office`) |
 | GET | `/api/attendance/history?limit=` | Bearer | `{records}` (own records only) |
 
 Security measures:
@@ -283,8 +284,9 @@ npx expo lint
 
 | Scenario | How to trigger | Expected |
 |---|---|---|
-| Permission granted, inside radius | Set the emulator location to the office | ✅ "Attendance marked", today card shows Present, button disabled |
-| Duplicate | Tap again the same day (or after reinstalling) | "Already marked today"; no second success in DB |
+| Permission granted, inside radius | Set the emulator location to the office | ✅ "Marked in", today card shows In office, **Mark In** disabled and **Mark Out** enabled |
+| Mark out | Tap **Mark Out** after marking in | "Marked out", today card shows Out of office, both buttons disabled; row stored `checked_out` |
+| Duplicate | Mark in again the same day (e.g. from a second phone) | "Already marked in today"; no second success in DB |
 | Outside radius | Emulator location 50 m away | ⚠️ "You are outside the office area", distance + 10 m limit shown, row stored `outside_radius` |
 | Permission denied | Tap **Don't allow** | Explanation of why location is needed + **Try again** (re-prompts) |
 | Permission permanently denied | Deny twice (Android) / Don't Allow (iOS) | **Open Settings** button opens the app's settings |

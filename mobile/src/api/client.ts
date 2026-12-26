@@ -1,6 +1,9 @@
 import { config } from '../config';
 
-export type AttendanceStatus = 'present' | 'outside_radius' | 'low_accuracy' | 'mock_location';
+export type AttendanceStatus = 'present' | 'checked_out' | 'outside_radius' | 'low_accuracy' | 'mock_location';
+
+export type AttendanceAction = 'in' | 'out';
+export type CurrentStatus = 'not_marked' | 'in_office' | 'out_of_office';
 
 export interface Employee {
   name: string;
@@ -42,12 +45,16 @@ export interface MarkAttendanceResponse {
 export interface TodayResponse {
   date: string;
   marked: boolean;
+  /** Today's mark-in. */
   record: AttendanceRecord | null;
+  current_status: CurrentStatus;
+  check_out: AttendanceRecord | null;
   allowed_radius_meters: number;
   max_location_accuracy_meters: number;
 }
 
-export interface LocationPayload {
+export interface AttendancePayload {
+  action: AttendanceAction;
   latitude: number;
   longitude: number;
   accuracy_meters: number;
@@ -130,7 +137,7 @@ export function createApi(opts: { baseUrl?: string; fetchImpl?: FetchLike; timeo
     today: (token: string) => request<TodayResponse>('GET', '/api/attendance/today', token),
     history: (token: string, limit = 10) =>
       request<{ records: AttendanceRecord[] }>('GET', `/api/attendance/history?limit=${limit}`, token),
-    markAttendance: (token: string, payload: LocationPayload) =>
+    markAttendance: (token: string, payload: AttendancePayload) =>
       request<MarkAttendanceResponse>('POST', '/api/attendance', token, payload),
   };
 }

@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ApiError, type AttendanceRecord, type TodayResponse } from '../api/client';
+import { ApiError, type AttendanceAction, type AttendanceRecord, type TodayResponse } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { Button } from '../components/Button';
 import { ResultCard } from '../components/ResultCard';
@@ -39,6 +39,7 @@ export function AttendanceScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [busyStep, setBusyStep] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<MarkOutcome | null>(null);
+  const [action, setAction] = useState<AttendanceAction>('in');
   const inFlight = useRef(false);
 
   const applyError = useCallback(
@@ -89,13 +90,14 @@ export function AttendanceScreen() {
     setRefreshing(false);
   }, [load]);
 
-  const onMark = useCallback(async () => {
+  const onMark = useCallback(async (next: AttendanceAction) => {
     if (inFlight.current || !token) return;
     inFlight.current = true;
+    setAction(next);
     setOutcome(null);
     setBusyStep(stepText('checking_services'));
     try {
-      const result = await markAttendance(api, token, {
+      const result = await markAttendance(api, token, next, {
         onStep: (step, info) => setBusyStep(stepText(step, info)),
       });
       if (result.kind === 'unauthorized') {
@@ -114,7 +116,8 @@ export function AttendanceScreen() {
     if (outcome?.kind === 'location_failed') openFixFor(outcome.reason).catch(() => {});
   }, [outcome]);
 
-  const marked = today?.marked ?? false;
+  const status = today?.current_status;
+  const busy = busyStep !== null;
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
@@ -139,10 +142,19 @@ export function AttendanceScreen() {
           <Text style={styles.cardLabel}>Today{today ? ` · ${today.date}` : ''}</Text>
           {today === null && !loadError ? (
             <Text style={styles.muted}>Loading…</Text>
-          ) : marked && today?.record ? (
+          ) : status === 'in_office' && today?.record ? (
             <Text testID="today-status" style={[styles.status, { color: colors.success }]}>
-              ✓ Present — marked at {formatTime(today.record.timestamp)}
+              In office — since {formatTime(today.record.timestamp)}
             </Text>
+          ) : status === 'out_of_office' && today?.record && today.check_out ? (
+            <>
+              <Text testID="today-status" style={styles.status}>
+                Out of office
+              </Text>
+              <Text style={styles.muted}>
+                In {formatTime(today.record.timestamp)} · Out {formatTime(today.check_out.timestamp)}
+              </Text>
+            </>
           ) : (
             <Text testID="today-status" style={styles.status}>
               Not marked yet
@@ -151,25 +163,37 @@ export function AttendanceScreen() {
           {loadError ? <Text style={styles.errorText}>{loadError}</Text> : null}
         </View>
 
-        <Button
-          testID="mark-attendance"
-          title={marked ? 'Attendance marked for today' : 'Mark Attendance'}
-          onPress={onMark}
-          loading={busyStep !== null}
-          disabled={marked}
-          large
-        />
+        <View style={styles.markRow}>
+          <Button
+            testID="mark-in"
+            title="Mark In"
+            onPress={() => onMark('in')}
+            loading={busy && action === 'in'}
+            disabled={busy || status !== 'not_marked'}
+            large
+            style={styles.markButton}
+          />
+          <Button
+            testID="mark-out"
+            title="Mark Out"
+            onPress={() => onMark('out')}
+            loading={busy && action === 'out'}
+            disabled={busy || status !== 'in_office'}
+            large
+            style={styles.markButton}
+          />
+        </View>
         {busyStep ? (
           <Text testID="busy-step" style={styles.step}>
             {busyStep}
           </Text>
         ) : (
           <Text style={styles.privacy}>
-            Your location is read once, only when you tap the button. It is never tracked in the background.
+            Your location is read once, only when you tap a button. It is never tracked in the background.
           </Text>
         )}
 
-        {outcome ? <ResultCard outcome={outcome} onRetry={onMark} onOpenFix={onOpenFix} /> : null}
+        {outcome ? <ResultCard outcome={outcome} onRetry={() => onMark(action)} onOpenFix={onOpenFix} /> : null}
 
         <View style={styles.card}>
           <Text style={styles.cardLabel}>Recent attempts</Text>
@@ -179,7 +203,7 @@ export function AttendanceScreen() {
             history.map((r) => (
               <View key={r.id} style={styles.row}>
                 <View
-                  style={[styles.dot, { backgroundColor: r.attendance_status === 'present' ? colors.success : colors.warn }]}
+                  style={[styles.dot, { backgroundColor: r.attendance_status === 'present' ? colors.success : r.attendance_status === 'checked_out' ? colors.info : colors.warn }]}
                 />
                 <Text style={styles.rowMain}>{STATUS_LABEL[r.attendance_status] ?? r.attendance_status}</Text>
                 <Text style={styles.rowMeta}>
@@ -203,6 +227,8 @@ const styles = StyleSheet.create({
   email: { color: colors.muted, fontSize: 14 },
   card: { backgroundColor: colors.card, borderRadius: radius, padding: 16, gap: 8, borderWidth: 1, borderColor: colors.border },
   cardLabel: { color: colors.muted, fontSize: 13, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5 },
+  markRow: { flexDirection: 'row', gap: 12 },
+  markButton: { flex: 1 },
   status: { fontSize: 18, fontWeight: '600', color: colors.text },
   muted: { color: colors.muted },
   errorText: { color: colors.danger, fontSize: 14 },

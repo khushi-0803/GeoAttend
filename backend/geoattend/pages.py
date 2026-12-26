@@ -22,10 +22,11 @@ HOME_HTML = _PAGE.format(
     title="GeoAttend",
     body=f"""<h1>GeoAttend</h1>
 <p>GeoAttend is an Android app for marking office attendance. Employees sign in with
-their Google account and tap <strong>Mark Attendance</strong>. The app then checks that
-the phone is at the office and records the result.</p>
+their Google account and tap <strong>Mark In</strong> when they arrive. The app then
+checks that the phone is at the office and records the result. They tap
+<strong>Mark Out</strong> when they leave.</p>
 <p>GeoAttend uses Google sign-in only to confirm who is marking attendance. Location is
-read only when the employee taps the button, never in the background.</p>
+read only when the employee taps one of these buttons, never in the background.</p>
 <p><a href="/privacy">Privacy policy</a></p>
 <p>Contact: <a href="mailto:{CONTACT_EMAIL}">{CONTACT_EMAIL}</a></p>""",
 )
@@ -40,7 +41,7 @@ PRIVACY_HTML = _PAGE.format(
 <li><strong>From your Google account, when you sign in:</strong> your name, email address
 and Google account ID. We never see your Google password, and we do not access your
 Gmail, contacts, files or other Google data.</li>
-<li><strong>When you tap Mark Attendance:</strong> your phone's location, its accuracy,
+<li><strong>When you tap Mark In or Mark Out:</strong> your phone's location, its accuracy,
 whether the phone reports the location as simulated, the date and time, your distance
 from the office, and the result. Unsuccessful attempts are recorded too.</li>
 </ul>

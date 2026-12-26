@@ -34,10 +34,12 @@ export function ResultCard({ outcome, onRetry, onOpenFix }: Props) {
     case 'success': {
       const r = outcome.response;
       tone = 'success';
-      title = 'Attendance marked';
+      title = outcome.action === 'out' ? 'Marked out' : 'Marked in';
       body = `Recorded at ${formatTime(r.record.timestamp)}.`;
-      lines.push(`Distance from office: ${r.distance_meters.toFixed(1)} m (limit ${r.allowed_radius_meters} m)`);
-      lines.push(`GPS accuracy: ±${outcome.reading.accuracyMeters.toFixed(0)} m`);
+      if (outcome.action === 'in') {
+        lines.push(`Distance from office: ${r.distance_meters.toFixed(1)} m (limit ${r.allowed_radius_meters} m)`);
+        lines.push(`GPS accuracy: ±${outcome.reading.accuracyMeters.toFixed(0)} m`);
+      }
       break;
     }
     case 'rejected': {
@@ -64,9 +66,9 @@ export function ResultCard({ outcome, onRetry, onOpenFix }: Props) {
     }
     case 'already_marked':
       tone = 'info';
-      title = 'Already marked today';
+      title = outcome.action === 'out' ? 'Already marked out today' : 'Already marked in today';
       body = outcome.record
-        ? `Your attendance was recorded at ${formatTime(outcome.record.timestamp)}.`
+        ? `This was recorded at ${formatTime(outcome.record.timestamp)}.`
         : outcome.message;
       break;
     case 'location_failed':

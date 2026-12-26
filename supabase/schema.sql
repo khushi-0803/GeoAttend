@@ -35,7 +35,7 @@ create table if not exists public.attendance_records (
     distance_meters    double precision not null check (distance_meters >= 0),
     within_radius      boolean not null,
     attendance_status  text not null check (
-        attendance_status in ('present', 'outside_radius', 'low_accuracy', 'mock_location')
+        attendance_status in ('present', 'checked_out', 'outside_radius', 'low_accuracy', 'mock_location')
     ),
     is_mocked          boolean not null default false,
     created_at         timestamptz not null default now(),
@@ -50,6 +50,18 @@ create table if not exists public.attendance_records (
 create unique index if not exists attendance_one_success_per_day
     on public.attendance_records (employee_email, attendance_date)
     where attendance_status = 'present';
+
+-- "Mark Out" is stored as 'checked_out'. Update the allowed values on databases
+-- created before it existed (no-op on new ones).
+alter table public.attendance_records drop constraint if exists attendance_records_attendance_status_check;
+alter table public.attendance_records add constraint attendance_records_attendance_status_check check (
+    attendance_status in ('present', 'checked_out', 'outside_radius', 'low_accuracy', 'mock_location')
+);
+
+-- At most ONE check-out per employee per local calendar day.
+create unique index if not exists attendance_one_checkout_per_day
+    on public.attendance_records (employee_email, attendance_date)
+    where attendance_status = 'checked_out';
 
 create index if not exists attendance_email_time_idx
     on public.attendance_records (employee_email, "timestamp" desc);

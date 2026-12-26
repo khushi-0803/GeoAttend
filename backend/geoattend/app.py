@@ -4,7 +4,7 @@ Endpoints (all JSON):
   GET  /api/health                 liveness + database reachability
   POST /api/auth/google            {id_token} -> backend session token + profile
   GET  /api/me                     current employee (from session token)
-  POST /api/attendance             {latitude, longitude, accuracy_meters, is_mocked?}
+  POST /api/attendance             {action?: in|out, latitude, longitude, accuracy_meters, is_mocked?}
   GET  /api/attendance/today       today's status (office local day)
   GET  /api/attendance/history     recent attempts (?limit=1..100)
 """
@@ -29,7 +29,7 @@ from .auth import (
     make_google_verifier,
 )
 from .config import Settings
-from .geo import evaluate_attendance
+from .geo import STATUS_CHECKED_OUT, STATUS_PRESENT, evaluate_attendance
 from .pages import HOME_HTML, PRIVACY_HTML
 from .ratelimit import RateLimiter
 from .repository import (
@@ -137,6 +137,23 @@ def create_app(
     def today_local() -> Any:
         return now().astimezone(settings.tz).date()
 
+    def day_records(email: str, day: Any) -> tuple[dict | None, dict | None]:
+        """Today's (check-in, check-out); there can only be a check-out after a check-in."""
+        check_in = repository.find_attendance(employee_email=email, attendance_date=day, status=STATUS_PRESENT)
+        if check_in is None:
+            return None, None
+        return check_in, repository.find_attendance(
+            employee_email=email, attendance_date=day, status=STATUS_CHECKED_OUT
+        )
+
+    def already_done(action: str, record: dict | None) -> ApiError:
+        code, message = (
+            ("already_checked_out", "You have already marked out today.")
+            if action == "out"
+            else ("already_marked", "You have already marked attendance today.")
+        )
+        return ApiError(409, code, message, {"record": _public_record(record) if record else None})
+
     # ------------------------------------------------------------ error hooks
     @app.errorhandler(ApiError)
     def handle_api_error(exc: ApiError):
@@ -222,6 +239,10 @@ def create_app(
             raise ApiError(429, "rate_limited", "Too many attempts. Please wait a minute and try again.")
 
         body = json_body()
+        # Older app versions send no action; they only ever mark in.
+        action = body.get("action", "in")
+        if action not in ("in", "out"):
+            raise ApiError(400, "invalid_request", "'action' must be 'in' or 'out'.")
         # Identity comes ONLY from the verified session; ignore any client-sent name/email.
         latitude = _number(body, "latitude", -90, 90)
         longitude = _number(body, "longitude", -180, 180)
@@ -232,14 +253,12 @@ def create_app(
         assert latitude is not None and longitude is not None and accuracy is not None
 
         day = today_local()
-        existing = repository.find_successful_attendance(employee_email=s.email, attendance_date=day)
+        check_in, check_out = day_records(s.email, day)
+        if action == "out" and check_in is None:
+            raise ApiError(409, "not_checked_in", "Mark in first. You can mark out once you are in the office.")
+        existing = check_out if action == "out" else check_in
         if existing:
-            raise ApiError(
-                409,
-                "already_marked",
-                "You have already marked attendance today.",
-                {"record": _public_record(existing)},
-            )
+            raise already_done(action, existing)
 
         result = evaluate_attendance(
             latitude=latitude,
@@ -251,6 +270,12 @@ def create_app(
             allowed_radius_meters=settings.allowed_radius_meters,
             max_location_accuracy_meters=settings.max_location_accuracy_meters,
         )
+        # Marking in must pass the location rules. Marking out is always accepted:
+        # the location is stored for reference, but leaving is not restricted by it.
+        if action == "out":
+            success, status, message = True, STATUS_CHECKED_OUT, "Marked out successfully."
+        else:
+            success, status, message = result.successful, result.attendance_status, result.message
         record = NewAttendance(
             employee_id=s.employee_id,
             employee_name=s.name,
@@ -262,27 +287,22 @@ def create_app(
             accuracy_meters=round(accuracy, 1),
             distance_meters=result.distance_meters,
             within_radius=result.within_radius,
-            attendance_status=result.attendance_status,
+            attendance_status=status,
             is_mocked=is_mocked,
         )
         try:
             saved = repository.insert_attendance(record)
         except DuplicateAttendanceError:
             # Lost a race with a concurrent request; the DB unique index is the source of truth.
-            again = repository.find_successful_attendance(employee_email=s.email, attendance_date=day)
-            raise ApiError(
-                409,
-                "already_marked",
-                "You have already marked attendance today.",
-                {"record": _public_record(again) if again else None},
-            )
+            again_in, again_out = day_records(s.email, day)
+            raise already_done(action, again_out if action == "out" else again_in)
 
         return (
             jsonify(
                 {
-                    "success": result.successful,
-                    "attendance_status": result.attendance_status,
-                    "message": result.message,
+                    "success": success,
+                    "attendance_status": status,
+                    "message": message,
                     "distance_meters": result.distance_meters,
                     "within_radius": result.within_radius,
                     "allowed_radius_meters": settings.allowed_radius_meters,
@@ -290,7 +310,7 @@ def create_app(
                     "record": _public_record(saved),
                 }
             ),
-            201 if result.successful else 200,
+            201 if success else 200,
         )
 
     @app.get("/api/attendance/today")
@@ -298,12 +318,18 @@ def create_app(
     def attendance_today():
         s: Session = g.session
         day = today_local()
-        existing = repository.find_successful_attendance(employee_email=s.email, attendance_date=day)
+        check_in, check_out = day_records(s.email, day)
+        if check_in is None:
+            current_status = "not_marked"
+        else:
+            current_status = "out_of_office" if check_out else "in_office"
         return jsonify(
             {
                 "date": day.isoformat(),
-                "marked": existing is not None,
-                "record": _public_record(existing) if existing else None,
+                "marked": check_in is not None,
+                "record": _public_record(check_in) if check_in else None,
+                "current_status": current_status,
+                "check_out": _public_record(check_out) if check_out else None,
                 "allowed_radius_meters": settings.allowed_radius_meters,
                 "max_location_accuracy_meters": settings.max_location_accuracy_meters,
             }

@@ -23,6 +23,8 @@ function makeApi(overrides: Record<string, jest.Mock> = {}) {
       date: '2026-12-24',
       marked: false,
       record: null,
+      current_status: 'not_marked',
+      check_out: null,
       allowed_radius_meters: 10,
       max_location_accuracy_meters: 10,
     })),
@@ -111,9 +113,9 @@ describe('attendance home', () => {
       })),
     });
     await renderHome(api);
-    await fireEvent.press(screen.getByTestId('mark-attendance'));
-    expect(await screen.findByTestId('result-title')).toHaveTextContent('Attendance marked');
-    expect(api.markAttendance).toHaveBeenCalledWith('sess', { latitude: 10, longitude: 20, accuracy_meters: 6, is_mocked: false });
+    await fireEvent.press(screen.getByTestId('mark-in'));
+    expect(await screen.findByTestId('result-title')).toHaveTextContent('Marked in');
+    expect(api.markAttendance).toHaveBeenCalledWith('sess', { action: 'in', latitude: 10, longitude: 20, accuracy_meters: 6, is_mocked: false });
   });
 
   it('outside radius shows distance and limit', async () => {
@@ -130,7 +132,7 @@ describe('attendance home', () => {
       })),
     });
     await renderHome(api);
-    await fireEvent.press(screen.getByTestId('mark-attendance'));
+    await fireEvent.press(screen.getByTestId('mark-in'));
     expect(await screen.findByTestId('result-title')).toHaveTextContent('You are outside the office area');
     expect(screen.getByText('• Your distance: 85 m')).toBeTruthy();
     expect(screen.getByText('• Allowed radius: 10 m')).toBeTruthy();
@@ -152,20 +154,20 @@ describe('attendance home', () => {
       })),
     });
     await renderHome(api);
-    await fireEvent.press(screen.getByTestId('mark-attendance'));
+    await fireEvent.press(screen.getByTestId('mark-in'));
     expect(await screen.findByTestId('result-title')).toHaveTextContent('Location permission needed');
     expect(screen.getByText(/needs location access to confirm/)).toBeTruthy();
     expect(api.markAttendance).not.toHaveBeenCalled();
 
     await fireEvent.press(screen.getByTestId('retry-button'));
-    expect(await screen.findByText('Attendance marked')).toBeTruthy();
+    expect(await screen.findByText('Marked in')).toBeTruthy();
     expect(L.requestForegroundPermissionsAsync).toHaveBeenCalledTimes(2);
   });
 
   it('blocked permission offers Open Settings', async () => {
     L.requestForegroundPermissionsAsync.mockResolvedValue({ status: 'denied', canAskAgain: false } as any);
     await renderHome(makeApi());
-    await fireEvent.press(screen.getByTestId('mark-attendance'));
+    await fireEvent.press(screen.getByTestId('mark-in'));
     await screen.findByTestId('result-card');
     expect(screen.getByTestId('fix-button')).toHaveTextContent('Open Settings');
   });
@@ -173,7 +175,7 @@ describe('attendance home', () => {
   it('location services off', async () => {
     L.hasServicesEnabledAsync.mockResolvedValue(false);
     await renderHome(makeApi());
-    await fireEvent.press(screen.getByTestId('mark-attendance'));
+    await fireEvent.press(screen.getByTestId('mark-in'));
     expect(await screen.findByTestId('result-title')).toHaveTextContent('Location is turned off');
     expect(screen.getByTestId('fix-button')).toBeTruthy();
   });
@@ -186,28 +188,43 @@ describe('attendance home', () => {
       }),
     });
     await renderHome(api);
-    await fireEvent.press(screen.getByTestId('mark-attendance'));
+    await fireEvent.press(screen.getByTestId('mark-in'));
     expect(await screen.findByTestId('google-sign-in')).toBeTruthy();
     expect(store.has('geoattend.session.v1')).toBe(false);
   });
 
-  it('already marked today disables the button', async () => {
+  it('only the button for the next step is enabled: in, then out, then neither', async () => {
     seedSession();
+    const rec = (id: string, attendance_status: string, timestamp: string) => ({ id, attendance_status, timestamp, distance_meters: 1 });
+    const day = { date: '2026-12-24', marked: false, record: null, current_status: 'not_marked', check_out: null, allowed_radius_meters: 10, max_location_accuracy_meters: 10 } as any;
     const api = makeApi({
-      today: jest.fn(async () => ({
-        date: '2026-12-24',
-        marked: true,
-        record: { id: 'r', timestamp: '2026-12-24T04:30:00Z', attendance_status: 'present' },
-        allowed_radius_meters: 10,
-        max_location_accuracy_meters: 10,
-      })),
+      today: jest.fn(async () => ({ ...day })),
+      markAttendance: jest.fn(async (_token: string, { action }: any) => {
+        const record = rec(action, action === 'in' ? 'present' : 'checked_out', '2026-12-24T04:30:00Z');
+        if (action === 'in') Object.assign(day, { marked: true, record, current_status: 'in_office' });
+        else Object.assign(day, { check_out: record, current_status: 'out_of_office' });
+        return { success: true, attendance_status: record.attendance_status, message: 'ok', distance_meters: 1, within_radius: true, allowed_radius_meters: 10, max_location_accuracy_meters: 10, record };
+      }),
     });
     await render(
       <AuthProvider api={api}>
         <AttendanceScreen />
       </AuthProvider>,
     );
-    await waitFor(() => expect(screen.getByTestId('today-status')).toHaveTextContent(/Present/));
-    expect(screen.getByTestId('mark-attendance')).toBeDisabled();
+    await waitFor(() => expect(screen.getByTestId('today-status')).toHaveTextContent('Not marked yet'));
+    expect(screen.getByTestId('mark-in')).toBeEnabled();
+    expect(screen.getByTestId('mark-out')).toBeDisabled();
+
+    await fireEvent.press(screen.getByTestId('mark-in'));
+    await waitFor(() => expect(screen.getByTestId('today-status')).toHaveTextContent(/In office/));
+    await waitFor(() => expect(screen.getByTestId('mark-out')).toBeEnabled());
+    expect(screen.getByTestId('mark-in')).toBeDisabled();
+
+    await fireEvent.press(screen.getByTestId('mark-out'));
+    await waitFor(() => expect(screen.getByTestId('today-status')).toHaveTextContent('Out of office'));
+    expect(await screen.findByTestId('result-title')).toHaveTextContent('Marked out');
+    expect(api.markAttendance).toHaveBeenLastCalledWith('sess', expect.objectContaining({ action: 'out' }));
+    expect(screen.getByTestId('mark-in')).toBeDisabled();
+    expect(screen.getByTestId('mark-out')).toBeDisabled();
   });
 });

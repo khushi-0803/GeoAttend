@@ -159,7 +159,7 @@ def test_duplicate_race_uses_db_constraint(settings, clock):
             super().__init__()
             self.calls = 0
 
-        def find_successful_attendance(self, **kw):
+        def find_attendance(self, **kw):
             self.calls += 1
             return None
 
@@ -172,6 +172,47 @@ def test_duplicate_race_uses_db_constraint(settings, clock):
     headers = {"Authorization": f"Bearer {login(c)}"}
     resp = mark(c, headers)
     assert resp.status_code == 409 and resp.get_json()["error"]["code"] == "already_marked"
+
+
+def test_mark_out_after_mark_in(client, auth_headers, repo, clock):
+    def today():
+        return client.get("/api/attendance/today", headers=auth_headers).get_json()
+
+    assert today()["current_status"] == "not_marked"
+    mark(client, auth_headers, action="in")
+    assert today()["current_status"] == "in_office" and today()["check_out"] is None
+    clock.dt = datetime(2026, 12, 24, 12, 30, tzinfo=timezone.utc)
+    resp = mark(client, auth_headers, action="out")
+    assert resp.status_code == 201
+    assert resp.get_json()["success"] is True and resp.get_json()["attendance_status"] == "checked_out"
+    data = today()
+    assert data["current_status"] == "out_of_office" and data["marked"] is True
+    assert data["record"]["timestamp"].startswith("2026-12-24T04:30")
+    assert data["check_out"]["timestamp"].startswith("2026-12-24T12:30")
+    assert [r["attendance_status"] for r in repo.records] == ["present", "checked_out"]
+
+
+def test_mark_out_is_not_restricted_by_location(client, auth_headers, repo):
+    mark(client, auth_headers)
+    assert mark(client, auth_headers, meters=500, accuracy=80, action="out").status_code == 201
+    assert repo.records[1]["within_radius"] is False and repo.records[1]["distance_meters"] > 490
+
+
+def test_mark_out_requires_successful_mark_in(client, auth_headers, repo):
+    mark(client, auth_headers, meters=50)  # a failed attempt does not count as being in
+    resp = mark(client, auth_headers, action="out")
+    assert resp.status_code == 409 and resp.get_json()["error"]["code"] == "not_checked_in"
+    assert len(repo.records) == 1
+
+
+def test_mark_out_or_in_again_after_mark_out_blocked(client, auth_headers, repo):
+    mark(client, auth_headers)
+    mark(client, auth_headers, action="out")
+    for action, code in (("out", "already_checked_out"), ("in", "already_marked")):
+        resp = mark(client, auth_headers, action=action)
+        assert resp.status_code == 409 and resp.get_json()["error"]["code"] == code
+        assert resp.get_json()["error"]["record"]
+    assert len(repo.records) == 2
 
 
 def test_new_local_day_allows_new_attendance(client, auth_headers, clock, repo):
@@ -208,6 +249,8 @@ def test_validation_errors(client, auth_headers):
         {"latitude": 10, "longitude": 20, "accuracy_meters": -1},
         {"latitude": True, "longitude": 20, "accuracy_meters": 5},
         {"latitude": 10, "longitude": 20, "accuracy_meters": 5, "is_mocked": "no"},
+        {"latitude": 10, "longitude": 20, "accuracy_meters": 5, "action": "lunch"},
+        {"latitude": 10, "longitude": 20, "accuracy_meters": 5, "action": ["out"]},
     ]
     for body in bad_bodies:
         resp = client.post("/api/attendance", json=body, headers=auth_headers)

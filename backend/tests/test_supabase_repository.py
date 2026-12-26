@@ -92,10 +92,10 @@ def test_network_error_maps_to_repository_error():
         SupabaseRepository("https://p.supabase.co", "k", session=s).list_attendance(employee_email="a", limit=1)
 
 
-def test_find_successful_attendance_filters():
+def test_find_attendance_filters():
     s = FakeSession([FakeResponse(200, [])])
     repo = SupabaseRepository("https://p.supabase.co", "k", session=s)
-    assert repo.find_successful_attendance(employee_email="alice@example.com", attendance_date=date(2026, 12, 24)) is None
+    assert repo.find_attendance(employee_email="alice@example.com", attendance_date=date(2026, 12, 24)) is None
     params = s.calls[0][2]["params"]
     assert params["employee_email"] == "eq.alice@example.com"
     assert params["attendance_date"] == "eq.2026-12-24"

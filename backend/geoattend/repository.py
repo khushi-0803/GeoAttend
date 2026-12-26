@@ -6,7 +6,7 @@ Security is enabled on every table with no policies for anon/authenticated
 roles, so the mobile app cannot read or write the database directly.
 
 `InMemoryRepository` mirrors the same contract (including the
-one-successful-record-per-day unique constraint) for automated tests.
+one-check-in-and-one-check-out-per-day unique constraints) for automated tests.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from typing import Protocol
 
 import requests
 
-from .geo import STATUS_PRESENT
+from .geo import STATUS_CHECKED_OUT, STATUS_PRESENT
 
 
 class RepositoryError(Exception):
@@ -27,7 +27,7 @@ class RepositoryError(Exception):
 
 
 class DuplicateAttendanceError(RepositoryError):
-    """A successful attendance record already exists for this employee/day."""
+    """A check-in (or check-out) already exists for this employee/day."""
 
 
 @dataclass
@@ -64,7 +64,9 @@ class NewAttendance:
 
 class Repository(Protocol):
     def upsert_employee(self, *, google_sub: str, email: str, name: str) -> dict: ...
-    def find_successful_attendance(self, *, employee_email: str, attendance_date: date) -> dict | None: ...
+    def find_attendance(
+        self, *, employee_email: str, attendance_date: date, status: str = STATUS_PRESENT
+    ) -> dict | None: ...
     def insert_attendance(self, record: NewAttendance) -> dict: ...
     def list_attendance(self, *, employee_email: str, limit: int) -> list[dict]: ...
     def ping(self) -> bool: ...
@@ -86,13 +88,15 @@ class InMemoryRepository:
             self.employees[google_sub] = row
             return dict(row)
 
-    def find_successful_attendance(self, *, employee_email: str, attendance_date: date) -> dict | None:
+    def find_attendance(
+        self, *, employee_email: str, attendance_date: date, status: str = STATUS_PRESENT
+    ) -> dict | None:
         with self._lock:
             for r in self.records:
                 if (
                     r["employee_email"] == employee_email
                     and r["attendance_date"] == attendance_date.isoformat()
-                    and r["attendance_status"] == STATUS_PRESENT
+                    and r["attendance_status"] == status
                 ):
                     return dict(r)
         return None
@@ -100,10 +104,10 @@ class InMemoryRepository:
     def insert_attendance(self, record: NewAttendance) -> dict:
         row = record.to_row()
         with self._lock:
-            if row["attendance_status"] == STATUS_PRESENT and any(
+            if row["attendance_status"] in (STATUS_PRESENT, STATUS_CHECKED_OUT) and any(
                 r["employee_email"] == row["employee_email"]
                 and r["attendance_date"] == row["attendance_date"]
-                and r["attendance_status"] == STATUS_PRESENT
+                and r["attendance_status"] == row["attendance_status"]
                 for r in self.records
             ):
                 raise DuplicateAttendanceError()
@@ -166,7 +170,9 @@ class SupabaseRepository:
         self._raise_for(resp)
         return resp.json()[0]
 
-    def find_successful_attendance(self, *, employee_email: str, attendance_date: date) -> dict | None:
+    def find_attendance(
+        self, *, employee_email: str, attendance_date: date, status: str = STATUS_PRESENT
+    ) -> dict | None:
         resp = self._request(
             "GET",
             "attendance_records",
@@ -174,7 +180,7 @@ class SupabaseRepository:
                 "select": "*",
                 "employee_email": f"eq.{employee_email}",
                 "attendance_date": f"eq.{attendance_date.isoformat()}",
-                "attendance_status": f"eq.{STATUS_PRESENT}",
+                "attendance_status": f"eq.{status}",
                 "limit": "1",
             },
         )

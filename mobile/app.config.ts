@@ -15,7 +15,7 @@ const iosUrlScheme = iosClientId
   : 'com.googleusercontent.apps.SET-EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID';
 
 const LOCATION_WHY =
-  'GeoAttend uses your location only when you tap "Mark Attendance", to confirm you are at the office. Your location is never tracked in the background.';
+  'GeoAttend uses your location only when you tap "Mark In" or "Mark Out", to confirm you are at the office. Your location is never tracked in the background.';
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,

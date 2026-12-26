@@ -8,11 +8,18 @@ from dataclasses import dataclass
 EARTH_RADIUS_METERS = 6_371_008.8  # IUGG mean Earth radius
 
 STATUS_PRESENT = "present"
+STATUS_CHECKED_OUT = "checked_out"
 STATUS_OUTSIDE_RADIUS = "outside_radius"
 STATUS_LOW_ACCURACY = "low_accuracy"
 STATUS_MOCK_LOCATION = "mock_location"
 
-ALL_STATUSES = (STATUS_PRESENT, STATUS_OUTSIDE_RADIUS, STATUS_LOW_ACCURACY, STATUS_MOCK_LOCATION)
+ALL_STATUSES = (
+    STATUS_PRESENT,
+    STATUS_CHECKED_OUT,
+    STATUS_OUTSIDE_RADIUS,
+    STATUS_LOW_ACCURACY,
+    STATUS_MOCK_LOCATION,
+)
 
 
 def haversine_meters(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
