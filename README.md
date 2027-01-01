@@ -186,6 +186,8 @@ pytest -q
 | POST | `/api/attendance` | Bearer | `{action, latitude, longitude, accuracy_meters, is_mocked}` (`action`: `in`, the default, or `out`) → `201` success / `200` failed attempt / `409 already_marked`, `not_checked_in`, `already_checked_out` |
 | GET | `/api/attendance/today` | Bearer | `{date, marked, record, current_status, check_out}` (`current_status`: `not_marked`, `in_office`, `out_of_office`) |
 | GET | `/api/attendance/history?limit=` | Bearer | `{records}` (own records only) |
+| POST | `/api/admin/login` | none | `{username, password}` → `{session_token, expires_at, username}` |
+| GET | `/api/admin/attendance?from=&to=&employee=&page=` | Admin | `{records, total, page, page_size}` (everyone's records) |
 
 Security measures:
 - Google token verification against Google's public keys.
@@ -198,6 +200,30 @@ Security measures:
 - Uniform JSON error responses.
 - The service key never leaves the server.
 - RLS locks out direct client access.
+
+### Admin dashboard
+
+Open `/admin` on the backend (for example `https://YOUR-BACKEND/admin`) to see every
+attendance record, including unsuccessful attempts, with date, time, coordinates, a Google
+Map, the distance from the office and whether it was within 25 m. Filter by date and employee.
+
+Set `ADMIN_PASSWORD` (at least 12 characters) in the backend environment, and optionally
+`ADMIN_USERNAME` (default `admin`). Without a password nobody can sign in. Changing either
+value signs everyone out. Sign-in is limited to 5 attempts a minute per address.
+
+The page lives in `admin/` (React, Tailwind CSS, shadcn/ui). Its built files are committed
+under `backend/geoattend/static/admin`, so the server needs no Node.js. After changing it:
+
+```bash
+cd admin
+npm install
+npm run lint && npm run build   # writes to backend/geoattend/static/admin; commit the result
+```
+
+`npm run dev` serves it with live reload and forwards `/api` to a backend on port 5000.
+
+The 25 m column is display only (`NEAR_OFFICE_METERS`); marking in still uses
+`ALLOWED_RADIUS_METERS`. Maps use Google's keyless embed, so no Maps API key is needed.
 
 ### Deploying
 

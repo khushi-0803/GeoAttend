@@ -64,6 +64,9 @@ class Settings:
     trust_proxy: bool = False
     attendance_rate_limit_per_minute: int = 6
     auth_rate_limit_per_minute: int = 20
+    admin_username: str = "admin"
+    admin_password: str = field(default="", repr=False)
+    near_office_meters: float = 25.0
     extra: dict = field(default_factory=dict)
 
     @property
@@ -123,4 +126,7 @@ class Settings:
             trust_proxy=(env.get("TRUST_PROXY") or "").strip().lower() in {"1", "true", "yes"},
             attendance_rate_limit_per_minute=_int(env, "ATTENDANCE_RATE_LIMIT_PER_MINUTE", 6),
             auth_rate_limit_per_minute=_int(env, "AUTH_RATE_LIMIT_PER_MINUTE", 20),
+            admin_username=(env.get("ADMIN_USERNAME") or "").strip() or "admin",
+            admin_password=(env.get("ADMIN_PASSWORD") or "").strip(),
+            near_office_meters=_float(env, "NEAR_OFFICE_METERS", 25.0),
         )

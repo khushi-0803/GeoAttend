@@ -69,6 +69,19 @@ class Repository(Protocol):
     ) -> dict | None: ...
     def insert_attendance(self, record: NewAttendance) -> dict: ...
     def list_attendance(self, *, employee_email: str, limit: int) -> list[dict]: ...
+    def list_employees(self) -> list[dict]: ...
+    def search_attendance(
+        self,
+        *,
+        date_from: date | None,
+        date_to: date | None,
+        employee_email: str | None,
+        limit: int,
+        offset: int,
+    ) -> tuple[list[dict], int]:
+        """Newest first, plus the total number of matching records."""
+        ...
+
     def ping(self) -> bool: ...
 
 
@@ -120,6 +133,31 @@ class InMemoryRepository:
             rows = [dict(r) for r in self.records if r["employee_email"] == employee_email]
         rows.sort(key=lambda r: r["timestamp"], reverse=True)
         return rows[:limit]
+
+    def list_employees(self) -> list[dict]:
+        with self._lock:
+            rows = [{"email": e["email"], "name": e["name"]} for e in self.employees.values()]
+        return sorted(rows, key=lambda r: r["name"])
+
+    def search_attendance(
+        self,
+        *,
+        date_from: date | None,
+        date_to: date | None,
+        employee_email: str | None,
+        limit: int,
+        offset: int,
+    ) -> tuple[list[dict], int]:
+        with self._lock:
+            rows = [
+                dict(r)
+                for r in self.records
+                if (date_from is None or r["attendance_date"] >= date_from.isoformat())
+                and (date_to is None or r["attendance_date"] <= date_to.isoformat())
+                and (employee_email is None or r["employee_email"] == employee_email)
+            ]
+        rows.sort(key=lambda r: r["timestamp"], reverse=True)
+        return rows[offset : offset + limit], len(rows)
 
     def ping(self) -> bool:
         return True
@@ -211,6 +249,36 @@ class SupabaseRepository:
         )
         self._raise_for(resp)
         return resp.json()
+
+    def list_employees(self) -> list[dict]:
+        resp = self._request("GET", "employees", params={"select": "email,name", "order": "name.asc"})
+        self._raise_for(resp)
+        return resp.json()
+
+    def search_attendance(
+        self,
+        *,
+        date_from: date | None,
+        date_to: date | None,
+        employee_email: str | None,
+        limit: int,
+        offset: int,
+    ) -> tuple[list[dict], int]:
+        params = [("select", "*"), ("order", "timestamp.desc,id.asc"), ("limit", str(limit)), ("offset", str(offset))]
+        if date_from:
+            params.append(("attendance_date", f"gte.{date_from.isoformat()}"))
+        if date_to:
+            params.append(("attendance_date", f"lte.{date_to.isoformat()}"))
+        if employee_email:
+            params.append(("employee_email", f"eq.{employee_email}"))
+        resp = self._request("GET", "attendance_records", params=params, headers={"Prefer": "count=exact"})
+        # Content-Range is "0-49/123", or "*/123" with HTTP 416 when the page is past the end.
+        total_text = resp.headers.get("Content-Range", "").rpartition("/")[2]
+        total = int(total_text) if total_text.isdigit() else 0
+        if resp.status_code == 416:
+            return [], total
+        self._raise_for(resp)
+        return resp.json(), total
 
     def ping(self) -> bool:
         try:

@@ -1,0 +1,80 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/onest";
+
+/* The dashboard is light only; this keeps shadcn's dark: classes switched off. */
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-sans: "Onest Variable", ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+  --font-heading: var(--font-sans);
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Data signals: dots only, never text or buttons. */
+  --color-moss: #9db161;
+  --color-slate-blue: #74a9b9;
+  --color-amber-glow: #f4b811;
+  --color-stone: #8a8a8a;
+  /* Emphasis: one word or element per section. */
+  --color-iris: #7561b1;
+  --color-pale-aqua: #d5e8ed;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  /* Two tiers only: 5px for controls, 8px for cards. */
+  --radius-sm: 5px;
+  --radius-md: 5px;
+  --radius-lg: 5px;
+  --radius-xl: 8px;
+  --radius-4xl: 5px;
+}
+
+:root {
+  --radius: 5px;
+  --background: #e6e6e5;
+  --foreground: #0a090c;
+  --card: #ffffff;
+  --card-foreground: #0a090c;
+  --popover: #ffffff;
+  --popover-foreground: #0a090c;
+  --primary: #96beca;
+  --primary-foreground: #0a090c;
+  --secondary: #f4f4f4;
+  --secondary-foreground: #0a090c;
+  --muted: #f4f4f4;
+  --muted-foreground: #5a5a5a;
+  --accent: #d5e8ed;
+  --accent-foreground: #0a090c;
+  --destructive: #c04040;
+  --border: #d1d5db;
+  --input: #d1d5db;
+  --ring: #7561b1;
+}
+
+@layer base {
+  * { @apply border-border outline-ring/50; }
+  body { @apply bg-background font-sans text-base text-foreground antialiased; }
+}
+
+@utility signal-strip {
+  background-color: #fff;
+  background-image: linear-gradient(90deg, rgb(147 131 194 / .376), rgb(116 169 185 / .376), rgb(147 131 194 / .376), rgb(157 177 97 / .376));
+}

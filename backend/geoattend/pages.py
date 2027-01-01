@@ -54,8 +54,8 @@ keep attendance records. We do not sell it or use it for advertising.</p>
 <h2>Who can see it</h2>
 <p>You can see your own recent attempts in the app. The people who administer GeoAttend
 can see all attendance records. The information is processed by the services GeoAttend
-runs on: Google (sign-in), Render (application hosting) and Supabase (database). Like
-most web hosts, the server also handles technical details such as your IP address.</p>
+runs on: Google (sign-in, and Google Maps when an administrator opens a location on the
+map), Render (application hosting) and Supabase (database). Like most web hosts, the server also handles technical details such as your IP address.</p>
 
 <h2>Storage and security</h2>
 <p>Information is sent over encrypted (HTTPS) connections. Your sign-in session is kept

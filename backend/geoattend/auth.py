@@ -22,6 +22,7 @@ import jwt
 VALID_ISSUERS = {"accounts.google.com", "https://accounts.google.com"}
 SESSION_ISSUER = "geoattend-backend"
 SESSION_AUDIENCE = "geoattend-mobile"
+ADMIN_AUDIENCE = "geoattend-admin"
 
 
 class AuthError(Exception):
@@ -93,12 +94,18 @@ class Session:
     name: str
 
 
-def issue_session_token(session: Session, secret: str, ttl_seconds: int, now: Callable[[], float] = time.time) -> tuple[str, int]:
+def issue_session_token(
+    session: Session,
+    secret: str,
+    ttl_seconds: int,
+    now: Callable[[], float] = time.time,
+    audience: str = SESSION_AUDIENCE,
+) -> tuple[str, int]:
     issued = int(now())
     expires = issued + ttl_seconds
     payload = {
         "iss": SESSION_ISSUER,
-        "aud": SESSION_AUDIENCE,
+        "aud": audience,
         "sub": session.google_sub,
         "eid": session.employee_id,
         "email": session.email,
@@ -109,13 +116,13 @@ def issue_session_token(session: Session, secret: str, ttl_seconds: int, now: Ca
     return jwt.encode(payload, secret, algorithm="HS256"), expires
 
 
-def decode_session_token(token: str, secret: str) -> Session:
+def decode_session_token(token: str, secret: str, audience: str = SESSION_AUDIENCE) -> Session:
     try:
         payload = jwt.decode(
             token,
             secret,
             algorithms=["HS256"],
-            audience=SESSION_AUDIENCE,
+            audience=audience,
             issuer=SESSION_ISSUER,
             options={"require": ["exp", "iat", "sub", "aud", "iss"]},
         )
