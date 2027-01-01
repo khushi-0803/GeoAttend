@@ -21,7 +21,7 @@ from .ratelimit import RateLimiter
 from .repository import Repository
 
 PAGE_SIZE = 50
-MIN_PASSWORD_LENGTH = 12
+MIN_PASSWORD_LENGTH = 8
 LOGIN_ATTEMPTS_PER_MINUTE = 5
 
 # Only the dashboard's own files and the Google Maps embed are allowed. Its dialogs and

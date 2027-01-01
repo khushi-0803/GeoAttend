@@ -207,7 +207,7 @@ Open `/admin` on the backend (for example `https://YOUR-BACKEND/admin`) to see e
 attendance record, including unsuccessful attempts, with date, time, coordinates, a Google
 Map, the distance from the office and whether it was within 25 m. Filter by date and employee.
 
-Set `ADMIN_PASSWORD` (at least 12 characters) in the backend environment, and optionally
+Set `ADMIN_PASSWORD` (at least 8 characters) in the backend environment, and optionally
 `ADMIN_USERNAME` (default `admin`). Without a password nobody can sign in. Changing either
 value signs everyone out. Sign-in is limited to 5 attempts a minute per address.
 

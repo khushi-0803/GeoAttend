@@ -69,7 +69,7 @@ def test_login_attempts_are_limited(client):
     assert admin_login(client).status_code == 429  # even the right password has to wait
 
 
-@pytest.mark.parametrize("password", ["", "short"])
+@pytest.mark.parametrize("password", ["", "7 chars"])
 def test_no_sign_in_without_a_proper_password(repo, password):
     assert admin_login(client_for(repo, admin_password=password), password=password).status_code == 503
 
@@ -83,6 +83,10 @@ def test_data_needs_an_admin_session(client, auth_headers, path):
 
 def test_admin_session_cannot_mark_attendance(client, admin):
     assert mark(client, admin).status_code == 401
+
+
+def test_eight_characters_are_enough(repo):
+    assert admin_login(client_for(repo, admin_password="8 chars!"), password="8 chars!").status_code == 200
 
 
 def test_changing_the_password_ends_sessions(admin, repo):
